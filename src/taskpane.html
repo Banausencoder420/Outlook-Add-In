@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=Edge">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>KI-Mailassistent</title>
+  <script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
+  <link rel="stylesheet" href="taskpane.css">
+</head>
+<body>
+  <header class="bar">
+    <h1>Mailassistent</h1>
+    <button id="btnSettings" class="link" type="button" aria-expanded="false" aria-controls="settings">Einstellungen</button>
+  </header>
+
+  <main>
+    <p id="keyNotice" class="notice" hidden>
+      Trage in den Einstellungen deinen API-Schlüssel ein, um loszulegen.
+    </p>
+
+    <!-- Einstellungen -->
+    <section id="settings" class="panel" hidden>
+      <h2>Einstellungen</h2>
+      <label for="setApiKey">API-Schlüssel (Anthropic)</label>
+      <input id="setApiKey" type="password" autocomplete="off" placeholder="sk-ant-…">
+
+      <label for="setModel">Modell</label>
+      <select id="setModel">
+        <option value="claude-sonnet-5-5">Sonnet – ausgewogen (empfohlen)</option>
+        <option value="claude-haiku-5-5">Haiku – schnell und günstig</option>
+        <option value="claude-opus-5-5">Opus – höchste Qualität</option>
+      </select>
+
+      <label for="setLanguage">Meine Sprache (für Zusammenfassungen)</label>
+      <select id="setLanguage">
+        <option>Deutsch</option><option>Englisch</option><option>Französisch</option>
+        <option>Niederländisch</option><option>Italienisch</option><option>Spanisch</option><option>Polnisch</option>
+      </select>
+
+      <label for="setSalutation">Anrede in Antworten</label>
+      <select id="setSalutation">
+        <option value="auto">Wie in der bisherigen Korrespondenz</option>
+        <option value="Sie">Immer „Sie“</option>
+        <option value="Du">Immer „Du“</option>
+      </select>
+
+      <label for="setName">Name für die Grußformel</label>
+      <input id="setName" type="text" placeholder="z. B. Max Mustermann">
+
+      <label for="setStyle">Hinweise zu Stil und Firma (optional)</label>
+      <textarea id="setStyle" rows="3" placeholder="z. B. Wir sind ein Medientechnik-Dienstleister. Kurz, sachlich, freundlich. Keine Floskeln."></textarea>
+
+      <div class="row">
+        <button id="btnSaveSettings" class="primary" type="button">Einstellungen speichern</button>
+      </div>
+      <p class="hint">Die Einstellungen werden in deinem Postfach gespeichert und nur von diesem Add-in gelesen.</p>
+    </section>
+
+    <!-- Keine Nachricht ausgewählt -->
+    <section id="emptyView" class="panel" hidden>
+      <p>Wähle eine E-Mail aus oder öffne einen Entwurf.</p>
+    </section>
+
+    <!-- Lesemodus -->
+    <section id="readView" hidden>
+      <p id="readContext" class="context"></p>
+
+      <div class="action">
+        <button class="primary wide" type="button" data-action="summarize">Zusammenfassen</button>
+      </div>
+      <div class="action">
+        <button class="secondary wide" type="button" data-action="tasks">Aufgaben und Fristen herausziehen</button>
+      </div>
+      <div class="action">
+        <label for="readTarget">Übersetzen nach</label>
+        <div class="row">
+          <select id="readTarget" class="grow">
+            <option>Deutsch</option><option>Englisch</option><option>Französisch</option>
+            <option>Niederländisch</option><option>Italienisch</option><option>Spanisch</option><option>Polnisch</option>
+          </select>
+          <button class="secondary" type="button" data-action="translateRead">Übersetzen</button>
+        </div>
+      </div>
+      <div class="action">
+        <label for="replyNotes">Antwort entwerfen</label>
+        <textarea id="replyNotes" rows="3" placeholder="Was soll drinstehen? z. B.: Termin am Dienstag passt, Angebot kommt bis Freitag"></textarea>
+        <div class="row">
+          <select id="replyTone" class="grow" aria-label="Ton der Antwort">
+            <option value="freundlich und professionell">Freundlich und professionell</option>
+            <option value="kurz und sachlich">Kurz und sachlich</option>
+            <option value="sehr förmlich">Sehr förmlich</option>
+            <option value="locker und persönlich">Locker und persönlich</option>
+            <option value="höflich, aber bestimmt">Höflich, aber bestimmt</option>
+          </select>
+          <button class="primary" type="button" data-action="reply">Entwerfen</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Verfassen-Modus -->
+    <section id="composeView" hidden>
+      <p class="context">Bearbeitet den markierten Text. Ist nichts markiert, wird der ganze Entwurf verwendet.</p>
+
+      <div class="action">
+        <button class="primary wide" type="button" data-action="improve">Rechtschreibung und Stil verbessern</button>
+      </div>
+      <div class="action">
+        <label for="rephraseTone">Umformulieren</label>
+        <div class="row">
+          <select id="rephraseTone" class="grow">
+            <option value="freundlicher und wärmer">Freundlicher</option>
+            <option value="förmlicher und professioneller">Förmlicher</option>
+            <option value="deutlich kürzer und auf den Punkt">Kürzer</option>
+            <option value="ausführlicher und erklärender">Ausführlicher</option>
+            <option value="bestimmter und klarer, ohne unhöflich zu sein">Bestimmter</option>
+            <option value="diplomatischer und deeskalierend">Diplomatischer</option>
+          </select>
+          <button class="secondary" type="button" data-action="rephrase">Umformulieren</button>
+        </div>
+      </div>
+      <div class="action">
+        <label for="composeTarget">Übersetzen nach</label>
+        <div class="row">
+          <select id="composeTarget" class="grow">
+            <option>Englisch</option><option>Deutsch</option><option>Französisch</option>
+            <option>Niederländisch</option><option>Italienisch</option><option>Spanisch</option><option>Polnisch</option>
+          </select>
+          <button class="secondary" type="button" data-action="translateCompose">Übersetzen</button>
+        </div>
+      </div>
+      <div class="action">
+        <label for="writeNotes">Aus Stichpunkten schreiben</label>
+        <textarea id="writeNotes" rows="4" placeholder="z. B.: Angebot für 2 Displays anfragen, Lieferzeit wichtig, Installation im März"></textarea>
+        <div class="row">
+          <select id="writeLang" class="grow" aria-label="Sprache der E-Mail">
+            <option>Deutsch</option><option>Englisch</option><option>Französisch</option>
+            <option>Niederländisch</option><option>Italienisch</option><option>Spanisch</option><option>Polnisch</option>
+          </select>
+          <button class="primary" type="button" data-action="write">E-Mail schreiben</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Status / Fehler -->
+    <p id="status" class="status" role="status" aria-live="polite" hidden></p>
+    <p id="error" class="error" role="alert" hidden></p>
+
+    <!-- Ergebnis -->
+    <section id="result" class="draft" hidden>
+      <div class="draft-head">
+        <h2 id="resultTitle">Ergebnis</h2>
+        <button id="btnCloseResult" class="link" type="button">Schließen</button>
+      </div>
+      <textarea id="output" rows="12" aria-label="Ergebnis, kann bearbeitet werden"></textarea>
+      <p class="hint">Du kannst den Text hier noch anpassen.</p>
+      <div id="resultActions" class="stack"></div>
+      <p id="replaceWarning" class="warn" hidden>
+        Ersetzt den gesamten Text der E-Mail – auch Signatur und zitierten Verlauf. Zum Bestätigen noch einmal klicken.
+      </p>
+    </section>
+  </main>
+
+  <script src="taskpane.js"></script>
+</body>
+</html>
