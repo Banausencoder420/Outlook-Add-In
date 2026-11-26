@@ -1,11 +1,11 @@
 /* KI-Mailassistent – Taskpane-Logik */
 "use strict";
-
+ 
 const API_URL = "https://api.anthropic.com/v1/messages";
 const MAX_INPUT_CHARS = 40000;   // längere Mails werden gekürzt
 const MAX_OUTPUT_TOKENS = 4000;
 const SETTINGS_KEY = "kiMailSettings";
-
+ 
 const DEFAULTS = {
   apiKey: "",
   model: "claude-sonnet-5-5",
@@ -14,14 +14,14 @@ const DEFAULTS = {
   senderName: "",
   styleNotes: ""
 };
-
+ 
 let settings = { ...DEFAULTS };
 const state = { mode: null, busy: false, hadSelection: false, confirmReplace: false };
-
+ 
 const $ = (id) => document.getElementById(id);
-
+ 
 /* ---------- Start ---------- */
-
+ 
 Office.onReady((info) => {
   if (info.host !== Office.HostType.Outlook) {
     showError("Dieses Add-in läuft nur in Outlook.");
@@ -35,7 +35,7 @@ Office.onReady((info) => {
     Office.context.mailbox.addHandlerAsync(Office.EventType.ItemChanged, refreshForItem);
   } catch (e) { /* ältere Outlook-Versionen: kein Pinning */ }
 });
-
+ 
 function bindUi() {
   document.querySelectorAll("[data-action]").forEach((btn) =>
     btn.addEventListener("click", () => run(btn.dataset.action))
@@ -44,23 +44,23 @@ function bindUi() {
   $("btnSaveSettings").addEventListener("click", saveSettings);
   $("btnCloseResult").addEventListener("click", hideResult);
 }
-
+ 
 function refreshForItem() {
   const item = Office.context.mailbox.item;
   hideResult();
   clearError();
-
+ 
   if (!item) {
     state.mode = null;
   } else {
     // Im Lesemodus ist subject ein String, beim Verfassen ein Objekt mit getAsync
     state.mode = typeof item.subject === "string" ? "read" : "compose";
   }
-
+ 
   $("emptyView").hidden = state.mode !== null;
   $("readView").hidden = state.mode !== "read";
   $("composeView").hidden = state.mode !== "compose";
-
+ 
   if (state.mode === "read") {
     const from = item.from ? (item.from.displayName || item.from.emailAddress) : "unbekannt";
     $("readContext").textContent = `${from}: ${item.subject || "(ohne Betreff)"}`;
@@ -68,9 +68,9 @@ function refreshForItem() {
   }
   updateKeyNotice();
 }
-
+ 
 /* ---------- Einstellungen ---------- */
-
+ 
 function loadSettings() {
   const stored = Office.context.roamingSettings.get(SETTINGS_KEY);
   settings = { ...DEFAULTS, ...(stored || {}) };
@@ -82,7 +82,7 @@ function loadSettings() {
   $("setStyle").value = settings.styleNotes;
   $("writeLang").value = settings.ownLanguage;
 }
-
+ 
 function saveSettings() {
   settings = {
     apiKey: $("setApiKey").value.trim(),
@@ -103,20 +103,20 @@ function saveSettings() {
     }
   });
 }
-
+ 
 function toggleSettings(force) {
   const show = typeof force === "boolean" ? force : $("settings").hidden;
   $("settings").hidden = !show;
   $("btnSettings").setAttribute("aria-expanded", String(show));
   if (show) $("setApiKey").focus();
 }
-
+ 
 function updateKeyNotice() {
   $("keyNotice").hidden = !!settings.apiKey;
 }
-
+ 
 /* ---------- Outlook-Hilfsfunktionen (Promise-Wrapper) ---------- */
-
+ 
 function officeCall(fn) {
   return new Promise((resolve, reject) => {
     fn((r) => {
@@ -125,14 +125,14 @@ function officeCall(fn) {
     });
   });
 }
-
+ 
 const item = () => Office.context.mailbox.item;
-
+ 
 async function getBodyText() {
   const text = await officeCall((cb) => item().body.getAsync(Office.CoercionType.Text, cb));
   return (text || "").trim();
 }
-
+ 
 async function getSelectedText() {
   if (typeof item().getSelectedDataAsync !== "function") return "";
   try {
@@ -142,7 +142,7 @@ async function getSelectedText() {
     return "";
   }
 }
-
+ 
 async function getBodyType() {
   try {
     const t = await officeCall((cb) => item().body.getTypeAsync(cb));
@@ -151,16 +151,16 @@ async function getBodyType() {
     return "html";
   }
 }
-
+ 
 async function getSubjectCompose() {
   try { return await officeCall((cb) => item().subject.getAsync(cb)); }
   catch (e) { return ""; }
 }
-
+ 
 function escapeHtml(s) {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
-
+ 
 // Klartext in Outlook-freundliches HTML umwandeln (Absätze, Zeilenumbrüche)
 function textToHtml(text) {
   return text
@@ -169,28 +169,28 @@ function textToHtml(text) {
     .map((p) => "<div>" + escapeHtml(p).replace(/\n/g, "<br>") + "</div>")
     .join("<div><br></div>");
 }
-
+ 
 async function insertAtCursor(text) {
   const type = await getBodyType();
   const content = type === "html" ? textToHtml(text) : text;
   const coercion = type === "html" ? Office.CoercionType.Html : Office.CoercionType.Text;
   await officeCall((cb) => item().body.setSelectedDataAsync(content, { coercionType: coercion }, cb));
 }
-
+ 
 async function replaceBody(text) {
   const type = await getBodyType();
   const content = type === "html" ? textToHtml(text) : text;
   const coercion = type === "html" ? Office.CoercionType.Html : Office.CoercionType.Text;
   await officeCall((cb) => item().body.setAsync(content, { coercionType: coercion }, cb));
 }
-
+ 
 function truncate(text) {
   if (text.length <= MAX_INPUT_CHARS) return text;
   return text.slice(0, MAX_INPUT_CHARS) + "\n[… gekürzt, E-Mail war sehr lang]";
 }
-
+ 
 /* ---------- Prompts ---------- */
-
+ 
 function baseSystem() {
   let s =
     "Du bist ein E-Mail-Assistent in Microsoft Outlook. " +
@@ -201,33 +201,33 @@ function baseSystem() {
   if (settings.styleNotes) s += "\n\nHinweise des Nutzers zu Stil und Firma: " + settings.styleNotes;
   return s;
 }
-
+ 
 function salutationRule() {
   if (settings.salutation === "Sie") return "Verwende die Höflichkeitsform (Sie).";
   if (settings.salutation === "Du") return "Duze den Empfänger.";
   return "Übernimm die Anredeform (Du oder Sie) aus der bisherigen Korrespondenz; im Zweifel Sie.";
 }
-
+ 
 function closingRule() {
   return settings.senderName
     ? `Schließe mit einer passenden Grußformel und dem Namen „${settings.senderName}“.`
     : "Schließe mit einer passenden Grußformel ohne Namen.";
 }
-
+ 
 const NO_INVENT =
   "Erfinde keine Fakten, Zusagen, Termine oder Preise. Wo Angaben fehlen, setze einen Platzhalter in eckigen Klammern, z. B. [Datum].";
-
+ 
 const DRAFT_SCOPE =
   "Der Text kann unter dem neu geschriebenen Teil einen zitierten E-Mail-Verlauf enthalten " +
   "(erkennbar an Zeilen wie „Von:“, „From:“, „Gesendet:“ oder „-----Ursprüngliche Nachricht-----“) sowie eine Signatur. " +
   "Bearbeite nur den neu geschriebenen Teil oberhalb davon und gib nur diesen zurück.";
-
+ 
 function emailBlock(body) {
   const it = item();
   const from = it.from ? `${it.from.displayName || ""} <${it.from.emailAddress || ""}>` : "";
   return `<email>\nVon: ${from}\nBetreff: ${it.subject || ""}\n\n${truncate(body)}\n</email>`;
 }
-
+ 
 // Liefert für den Verfassen-Modus Markierung oder ganzen Entwurf
 async function getComposeInput() {
   const sel = await getSelectedText();
@@ -236,9 +236,9 @@ async function getComposeInput() {
   if (!text) throw new UserError("Der Entwurf enthält noch keinen Text.");
   return text;
 }
-
+ 
 class UserError extends Error {}
-
+ 
 const ACTIONS = {
   summarize: {
     title: "Zusammenfassung",
@@ -256,7 +256,7 @@ const ACTIONS = {
       };
     }
   },
-
+ 
   tasks: {
     title: "Aufgaben und Fristen",
     busy: "Suche Aufgaben und Fristen …",
@@ -273,7 +273,7 @@ const ACTIONS = {
       };
     }
   },
-
+ 
   translateRead: {
     title: "Übersetzung",
     busy: "Übersetze …",
@@ -284,13 +284,16 @@ const ACTIONS = {
       return {
         system:
           baseSystem() +
-          `\n\nÜbersetze die E-Mail vollständig und sinngemäß ins ${target}. ` +
+          `\n\nÜbersetze die E-Mail sinngemäß ins ${target}. ` +
+          "Übersetze nur den eigentlichen Nachrichtentext einschließlich Anrede und Grußformel. " +
+          "Lass Signaturen, Kontaktdaten, Adressen, Handelsregister- und Geschäftsführerangaben sowie Disclaimer weg. " +
+          "Enthält die E-Mail einen zitierten Verlauf, übersetze nur die neueste Nachricht. " +
           "Behalte Absätze, Namen, Zahlen, Produkt- und Firmenbezeichnungen bei.",
         user: emailBlock(body)
       };
     }
   },
-
+ 
   reply: {
     title: "Antwortentwurf",
     busy: "Entwerfe Antwort …",
@@ -310,7 +313,7 @@ const ACTIONS = {
       };
     }
   },
-
+ 
   improve: {
     title: "Verbesserter Text",
     busy: "Verbessere Text …",
@@ -326,7 +329,7 @@ const ACTIONS = {
       };
     }
   },
-
+ 
   rephrase: {
     title: "Umformulierter Text",
     busy: "Formuliere um …",
@@ -342,7 +345,7 @@ const ACTIONS = {
       };
     }
   },
-
+ 
   translateCompose: {
     title: "Übersetzung",
     busy: "Übersetze …",
@@ -359,7 +362,7 @@ const ACTIONS = {
       };
     }
   },
-
+ 
   write: {
     title: "E-Mail-Text",
     busy: "Schreibe E-Mail …",
@@ -384,20 +387,20 @@ const ACTIONS = {
     }
   }
 };
-
+ 
 /* ---------- Ablauf ---------- */
-
+ 
 async function run(actionName) {
   if (state.busy) return;
   const action = ACTIONS[actionName];
   clearError();
-
+ 
   if (!settings.apiKey) {
     toggleSettings(true);
     showError("Bitte zuerst den API-Schlüssel eintragen und speichern.");
     return;
   }
-
+ 
   setBusy(true, action.busy);
   try {
     const job = await action.build();
@@ -409,7 +412,7 @@ async function run(actionName) {
     setBusy(false);
   }
 }
-
+ 
 async function callClaude(system, userContent) {
   let res;
   try {
@@ -431,10 +434,10 @@ async function callClaude(system, userContent) {
   } catch (e) {
     throw new Error("Keine Verbindung zur KI. Prüfe Internetverbindung, Proxy oder Firewall (api.anthropic.com muss erreichbar sein).");
   }
-
+ 
   let data = null;
   try { data = await res.json(); } catch (e) { /* leer */ }
-
+ 
   if (!res.ok) {
     const msg = data && data.error ? data.error.message : res.statusText;
     if (res.status === 401) throw new Error("Der API-Schlüssel ist ungültig. Prüfe ihn in den Einstellungen.");
@@ -443,27 +446,27 @@ async function callClaude(system, userContent) {
     if (res.status === 529 || res.status >= 500) throw new Error("Der KI-Dienst ist gerade überlastet. Bitte gleich noch einmal versuchen.");
     throw new Error(`Fehler ${res.status}: ${msg}`);
   }
-
+ 
   const text = (data.content || [])
     .filter((b) => b.type === "text")
     .map((b) => b.text)
     .join("")
     .trim();
-
+ 
   if (!text) throw new Error("Die KI hat keinen Text zurückgegeben. Bitte erneut versuchen.");
   if (data.stop_reason === "max_tokens") return text + "\n\n[Hinweis: Der Text wurde wegen seiner Länge abgeschnitten.]";
   return text;
 }
-
+ 
 /* ---------- Ergebnis ---------- */
-
+ 
 function showResult(actionName, text) {
   const action = ACTIONS[actionName];
   $("resultTitle").textContent = action.title;
   $("output").value = text;
   $("replaceWarning").hidden = true;
   state.confirmReplace = false;
-
+ 
   const box = $("resultActions");
   box.innerHTML = "";
   const add = (label, cls, handler) => {
@@ -476,7 +479,7 @@ function showResult(actionName, text) {
     return b;
   };
   const out = () => $("output").value.trim();
-
+ 
   if (state.mode === "read") {
     if (actionName === "reply") {
       add("Als Antwort öffnen", "primary", () => item().displayReplyForm(textToHtml(out())));
@@ -504,23 +507,23 @@ function showResult(actionName, text) {
     }
     add("Kopieren", "secondary", (btn) => copyText(out(), btn));
   }
-
+ 
   $("result").hidden = false;
   $("result").scrollIntoView({ behavior: "smooth", block: "start" });
 }
-
+ 
 async function guarded(fn, btn) {
   clearError();
   try { await fn(btn); }
   catch (e) { showError(e.message || String(e)); }
 }
-
+ 
 function hideResult() {
   $("result").hidden = true;
   $("output").value = "";
   state.confirmReplace = false;
 }
-
+ 
 async function copyText(text, btn) {
   try {
     await navigator.clipboard.writeText(text);
@@ -533,28 +536,29 @@ async function copyText(text, btn) {
   }
   flash(btn, "Kopiert");
 }
-
+ 
 function flash(btn, label) {
   const old = btn.textContent;
   btn.textContent = label;
   setTimeout(() => { btn.textContent = old; }, 1500);
 }
-
+ 
 /* ---------- Status / Fehler ---------- */
-
+ 
 function setBusy(on, label) {
   state.busy = on;
   document.querySelectorAll("[data-action]").forEach((b) => (b.disabled = on));
   $("status").hidden = !on;
   if (on) $("status").textContent = label || "Arbeite …";
 }
-
+ 
 function showError(msg) {
   $("error").textContent = msg;
   $("error").hidden = false;
 }
-
+ 
 function clearError() {
   $("error").hidden = true;
   $("error").textContent = "";
 }
+ 
